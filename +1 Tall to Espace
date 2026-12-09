@@ -1,0 +1,1038 @@
+-- Magic Hub | Owner: WozzyLaco | Game: +1 Tall to Escape
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local HttpService = game:GetService("HttpService")
+local GuiService = game:GetService("GuiService")
+local CoreGui = game:GetService("CoreGui")
+local TeleportService = game:GetService("TeleportService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local HUB_NAME = "Magic Hub"
+local HUB_OWNER = "WozzyLaco"
+local GAME_NAME = "+1 Tall to Escape"
+
+-- Mario Hub UI Base & Compatibility Layer (Magic Hub Theme)
+local MagicUI = {}
+MagicUI.Version = "1.0"
+MagicUI.Toggles = {}
+MagicUI.Options = {}
+MagicUI.Unloaded = false
+MagicUI.Theme = {
+    Backdrop = Color3.fromRGB(26, 18, 38),
+    Topbar = Color3.fromRGB(43, 26, 62),
+    Sidebar = Color3.fromRGB(58, 33, 80),
+    Panel = Color3.fromRGB(36, 24, 48),
+    Element = Color3.fromRGB(46, 33, 64),
+    Hover = Color3.fromRGB(60, 42, 82),
+    Outline = Color3.fromRGB(11, 6, 16),
+    Text = Color3.fromRGB(255, 241, 226),
+    SubText = Color3.fromRGB(215, 191, 217),
+    Accent = Color3.fromRGB(242, 138, 46),
+    AccentDark = Color3.fromRGB(184, 94, 20),
+    Good = Color3.fromRGB(96, 170, 98),
+    Coin = Color3.fromRGB(240, 196, 72),
+}
+
+local function getUiRoot()
+    if type(gethui) == "function" then
+        local ok, res = pcall(gethui)
+        if ok and typeof(res) == "Instance" then
+            return res
+        end
+    end
+    local ok = pcall(function()
+        local f = Instance.new("Folder")
+        f.Parent = CoreGui
+        f:Destroy()
+    end)
+    return ok and CoreGui or LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function styleBox(inst, fill, outline, radius)
+    inst.BackgroundColor3 = fill
+    inst.BorderSizePixel = 0
+    if radius then
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, radius)
+        c.Parent = inst
+    end
+    if outline then
+        local s = Instance.new("UIStroke")
+        s.Color = outline
+        s.Thickness = 2
+        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        s.Parent = inst
+    end
+end
+
+function MagicUI:Notify(text, duration)
+    if self.Unloaded or not self._notifyHolder then return end
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(1, 0, 0, 42)
+    styleBox(card, self.Theme.Panel, self.Theme.Outline, 8)
+    card.Parent = self._notifyHolder
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 5, 1, 0)
+    bar.BackgroundColor3 = self.Theme.Accent
+    bar.BorderSizePixel = 0
+    bar.Parent = card
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -16, 1, 0)
+    lbl.Position = UDim2.fromOffset(12, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = tostring(text)
+    lbl.TextColor3 = self.Theme.Text
+    lbl.Font = Enum.Font.FredokaOne
+    lbl.TextSize = 14
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = card
+
+    task.delay(duration or 3.5, function()
+        if card and card.Parent then
+            card:Destroy()
+        end
+    end)
+end
+
+function MagicUI:Toggle(state)
+    if self._mainFrame then
+        self._mainFrame.Visible = (state == nil) and (not self._mainFrame.Visible) or (state == true)
+    end
+end
+
+function MagicUI:OnUnload(fn)
+    self._unloadCallbacks = self._unloadCallbacks or {}
+    table.insert(self._unloadCallbacks, fn)
+end
+
+function MagicUI:Unload()
+    if self.Unloaded then return end
+    self.Unloaded = true
+    if self._unloadCallbacks then
+        for _, fn in ipairs(self._unloadCallbacks) do
+            pcall(fn)
+        end
+    end
+    if self._screenGui then
+        self._screenGui:Destroy()
+    end
+end
+
+function MagicUI:CreateWindow(cfg)
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "MagicHub_UI"
+    gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.Parent = getUiRoot()
+    self._screenGui = gui
+
+    local notifyHolder = Instance.new("Frame")
+    notifyHolder.Size = UDim2.fromOffset(290, 220)
+    notifyHolder.AnchorPoint = Vector2.new(1, 1)
+    notifyHolder.Position = UDim2.new(1, -16, 1, -16)
+    notifyHolder.BackgroundTransparency = 1
+    notifyHolder.Parent = gui
+    local nList = Instance.new("UIListLayout")
+    nList.Padding = UDim.new(0, 6)
+    nList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+    nList.Parent = notifyHolder
+    self._notifyHolder = notifyHolder
+
+    local main = Instance.new("Frame")
+    main.Size = UDim2.fromOffset(760, 500)
+    main.Position = UDim2.new(0.5, -380, 0.5, -250)
+    styleBox(main, self.Theme.Backdrop, self.Theme.Outline, 12)
+    main.Active = true
+    main.Draggable = true
+    main.Parent = gui
+    self._mainFrame = main
+
+    local topbar = Instance.new("Frame")
+    topbar.Size = UDim2.new(1, 0, 0, 48)
+    styleBox(topbar, self.Theme.Topbar, self.Theme.Outline, 10)
+    topbar.Parent = main
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -24, 1, 0)
+    titleLbl.Position = UDim2.fromOffset(14, 0)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Text = (cfg.Title or HUB_NAME) .. "  |  Owner: " .. HUB_OWNER
+    titleLbl.TextColor3 = self.Theme.Accent
+    titleLbl.Font = Enum.Font.LuckiestGuy
+    titleLbl.TextSize = 20
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Parent = topbar
+
+    local sidebar = Instance.new("Frame")
+    sidebar.Size = UDim2.new(0, 165, 1, -56)
+    sidebar.Position = UDim2.fromOffset(6, 52)
+    styleBox(sidebar, self.Theme.Sidebar, self.Theme.Outline, 8)
+    sidebar.Parent = main
+    local sideLayout = Instance.new("UIListLayout")
+    sideLayout.Padding = UDim.new(0, 6)
+    sideLayout.Parent = sidebar
+    local sidePad = Instance.new("UIPadding")
+    sidePad.PaddingTop = UDim.new(0, 8)
+    sidePad.PaddingLeft = UDim.new(0, 8)
+    sidePad.PaddingRight = UDim.new(0, 8)
+    sidePad.Parent = sidebar
+
+    local content = Instance.new("Frame")
+    content.Size = UDim2.new(1, -183, 1, -56)
+    content.Position = UDim2.fromOffset(177, 52)
+    content.BackgroundTransparency = 1
+    content.Parent = main
+
+    local winObj = { _tabs = {}, _firstTab = nil }
+    function winObj:SetGlow() end
+
+    function winObj:AddTab(name)
+        local tabBtn = Instance.new("TextButton")
+        tabBtn.Size = UDim2.new(1, 0, 0, 34)
+        tabBtn.Text = name
+        tabBtn.Font = Enum.Font.FredokaOne
+        tabBtn.TextSize = 14
+        tabBtn.TextColor3 = MagicUI.Theme.Text
+        styleBox(tabBtn, MagicUI.Theme.Element, MagicUI.Theme.Outline, 6)
+        tabBtn.Parent = sidebar
+
+        local page = Instance.new("ScrollingFrame")
+        page.Size = UDim2.fromScale(1, 1)
+        page.BackgroundTransparency = 1
+        page.ScrollBarThickness = 5
+        page.CanvasSize = UDim2.new(0, 0, 0, 0)
+        page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        page.Visible = false
+        page.Parent = content
+
+        local leftCol = Instance.new("Frame")
+        leftCol.Size = UDim2.new(0.5, -6, 0, 0)
+        leftCol.AutomaticSize = Enum.AutomaticSize.Y
+        leftCol.BackgroundTransparency = 1
+        leftCol.Parent = page
+        local lLayout = Instance.new("UIListLayout")
+        lLayout.Padding = UDim.new(0, 10)
+        lLayout.Parent = leftCol
+
+        local rightCol = Instance.new("Frame")
+        rightCol.Size = UDim2.new(0.5, -6, 0, 0)
+        rightCol.Position = UDim2.new(0.5, 6, 0, 0)
+        rightCol.AutomaticSize = Enum.AutomaticSize.Y
+        rightCol.BackgroundTransparency = 1
+        rightCol.Parent = page
+        local rLayout = Instance.new("UIListLayout")
+        rLayout.Padding = UDim.new(0, 10)
+        rLayout.Parent = rightCol
+
+        local function selectTab()
+            for _, t in ipairs(winObj._tabs) do
+                t.Page.Visible = false
+                t.Btn.BackgroundColor3 = MagicUI.Theme.Element
+                t.Btn.TextColor3 = MagicUI.Theme.Text
+            end
+            page.Visible = true
+            tabBtn.BackgroundColor3 = MagicUI.Theme.Accent
+            tabBtn.TextColor3 = Color3.fromRGB(30, 16, 36)
+        end
+
+        tabBtn.MouseButton1Click:Connect(selectTab)
+        local tabEntry = { Btn = tabBtn, Page = page }
+        table.insert(winObj._tabs, tabEntry)
+        if not winObj._firstTab then
+            winObj._firstTab = tabEntry
+            selectTab()
+        end
+
+        local tabApi = {}
+        local function makeGroupbox(colParent, title)
+            local box = Instance.new("Frame")
+            box.Size = UDim2.new(1, 0, 0, 0)
+            box.AutomaticSize = Enum.AutomaticSize.Y
+            styleBox(box, MagicUI.Theme.Panel, MagicUI.Theme.Outline, 8)
+            box.Parent = colParent
+
+            local list = Instance.new("UIListLayout")
+            list.Padding = UDim.new(0, 6)
+            list.Parent = box
+
+            local pad = Instance.new("UIPadding")
+            pad.PaddingTop = UDim.new(0, 8)
+            pad.PaddingBottom = UDim.new(0, 8)
+            pad.PaddingLeft = UDim.new(0, 8)
+            pad.PaddingRight = UDim.new(0, 8)
+            pad.Parent = box
+
+            local hdr = Instance.new("TextLabel")
+            hdr.Size = UDim2.new(1, 0, 0, 20)
+            hdr.BackgroundTransparency = 1
+            hdr.Text = title
+            hdr.TextColor3 = MagicUI.Theme.Coin
+            hdr.Font = Enum.Font.FredokaOne
+            hdr.TextSize = 15
+            hdr.TextXAlignment = Enum.TextXAlignment.Left
+            hdr.Parent = box
+
+            local gb = {}
+            function gb:AddLabel(txt)
+                local l = Instance.new("TextLabel")
+                l.Size = UDim2.new(1, 0, 0, 22)
+                l.BackgroundTransparency = 1
+                l.Text = tostring(txt)
+                l.TextColor3 = MagicUI.Theme.SubText
+                l.Font = Enum.Font.BuilderSansMedium
+                l.TextSize = 13
+                l.TextXAlignment = Enum.TextXAlignment.Left
+                l.TextWrapped = true
+                l.Parent = box
+                local obj = {}
+                function obj:SetText(v) l.Text = tostring(v) end
+                function obj:AddKeyPicker(id, kcfg)
+                    MagicUI.Options[id] = { Value = kcfg.Default, Type = "KeyPicker", SetValue = function(_, v) end }
+                end
+                return obj
+            end
+            function gb:AddDivider()
+                local d = Instance.new("Frame")
+                d.Size = UDim2.new(1, 0, 0, 2)
+                d.BackgroundColor3 = MagicUI.Theme.Outline
+                d.BorderSizePixel = 0
+                d.Parent = box
+            end
+            function gb:AddButton(bcfg)
+                local btn = Instance.new("TextButton")
+                btn.Size = UDim2.new(1, 0, 0, 28)
+                btn.Text = bcfg.Text or "Button"
+                btn.Font = Enum.Font.FredokaOne
+                btn.TextSize = 13
+                btn.TextColor3 = MagicUI.Theme.Text
+                styleBox(btn, MagicUI.Theme.Element, MagicUI.Theme.Outline, 6)
+                btn.Parent = box
+                btn.MouseButton1Click:Connect(function()
+                    if bcfg.Func then pcall(bcfg.Func) end
+                end)
+                return btn
+            end
+            function gb:AddToggle(id, tcfg)
+                local val = tcfg.Default == true
+                local btn = Instance.new("TextButton")
+                btn.Size = UDim2.new(1, 0, 0, 28)
+                btn.Text = (tcfg.Text or id) .. ": " .. (val and "ON" or "OFF")
+                btn.Font = Enum.Font.FredokaOne
+                btn.TextSize = 13
+                btn.TextColor3 = val and MagicUI.Theme.Good or MagicUI.Theme.Text
+                styleBox(btn, MagicUI.Theme.Element, MagicUI.Theme.Outline, 6)
+                btn.Parent = box
+                local stateObj = { Value = val, Type = "Toggle" }
+                function stateObj:SetValue(v)
+                    self.Value = v == true
+                    btn.Text = (tcfg.Text or id) .. ": " .. (self.Value and "ON" or "OFF")
+                    btn.TextColor3 = self.Value and MagicUI.Theme.Good or MagicUI.Theme.Text
+                    if tcfg.Callback then pcall(tcfg.Callback, self.Value) end
+                end
+                MagicUI.Toggles[id] = stateObj
+                btn.MouseButton1Click:Connect(function() stateObj:SetValue(not stateObj.Value) end)
+                if tcfg.Callback then pcall(tcfg.Callback, val) end
+                return stateObj
+            end
+            function gb:AddSlider(id, scfg)
+                local val = scfg.Default or scfg.Min or 0
+                local frame = Instance.new("Frame")
+                frame.Size = UDim2.new(1, 0, 0, 40)
+                styleBox(frame, MagicUI.Theme.Element, MagicUI.Theme.Outline, 6)
+                frame.Parent = box
+
+                local lbl = Instance.new("TextLabel")
+                lbl.Size = UDim2.new(1, -12, 0, 18)
+                lbl.Position = UDim2.fromOffset(6, 2)
+                lbl.BackgroundTransparency = 1
+                lbl.Text = (scfg.Text or id) .. ": " .. tostring(val) .. (scfg.Suffix or "")
+                lbl.TextColor3 = MagicUI.Theme.Text
+                lbl.Font = Enum.Font.BuilderSansMedium
+                lbl.TextSize = 13
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.Parent = frame
+
+                local track = Instance.new("TextButton")
+                track.Size = UDim2.new(1, -16, 0, 10)
+                track.Position = UDim2.fromOffset(8, 24)
+                track.Text = ""
+                styleBox(track, MagicUI.Theme.Backdrop, MagicUI.Theme.Outline, 4)
+                track.Parent = frame
+
+                local fill = Instance.new("Frame")
+                local ratio = math.clamp((val - scfg.Min) / math.max(scfg.Max - scfg.Min, 1), 0, 1)
+                fill.Size = UDim2.new(ratio, 0, 1, 0)
+                fill.BackgroundColor3 = MagicUI.Theme.Accent
+                fill.BorderSizePixel = 0
+                fill.Parent = track
+
+                local stateObj = { Value = val, Type = "Slider" }
+                function stateObj:SetValue(v)
+                    local num = math.clamp(tonumber(v) or scfg.Min, scfg.Min, scfg.Max)
+                    if scfg.Rounding and scfg.Rounding == 0 then
+                        num = math.floor(num + 0.5)
+                    end
+                    self.Value = num
+                    local r = math.clamp((num - scfg.Min) / math.max(scfg.Max - scfg.Min, 1), 0, 1)
+                    fill.Size = UDim2.new(r, 0, 1, 0)
+                    lbl.Text = (scfg.Text or id) .. ": " .. tostring(num) .. (scfg.Suffix or "")
+                    if scfg.Callback then pcall(scfg.Callback, num) end
+                end
+                MagicUI.Options[id] = stateObj
+                track.MouseButton1Click:Connect(function()
+                    local mouse = LocalPlayer:GetMouse()
+                    local rel = math.clamp((mouse.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+                    stateObj:SetValue(scfg.Min + (scfg.Max - scfg.Min) * rel)
+                end)
+                return stateObj
+            end
+            function gb:AddDropdown(id, dcfg)
+                local listVals = dcfg.Values or {}
+                local current = dcfg.Default or listVals[1] or ""
+                local idx = 1
+                for i, v in ipairs(listVals) do
+                    if v == current then idx = i break end
+                end
+                local btn = Instance.new("TextButton")
+                btn.Size = UDim2.new(1, 0, 0, 28)
+                btn.Text = (dcfg.Text or id) .. ": " .. tostring(current)
+                btn.Font = Enum.Font.FredokaOne
+                btn.TextSize = 12
+                btn.TextColor3 = MagicUI.Theme.Text
+                styleBox(btn, MagicUI.Theme.Element, MagicUI.Theme.Outline, 6)
+                btn.Parent = box
+                local stateObj = { Value = current, Type = "Dropdown", Multi = dcfg.Multi == true }
+                function stateObj:SetValue(v)
+                    self.Value = v
+                    btn.Text = (dcfg.Text or id) .. ": " .. tostring(v)
+                    if dcfg.Callback then pcall(dcfg.Callback, v) end
+                end
+                MagicUI.Options[id] = stateObj
+                btn.MouseButton1Click:Connect(function()
+                    if #listVals == 0 then return end
+                    idx = (idx % #listVals) + 1
+                    stateObj:SetValue(listVals[idx])
+                end)
+                return stateObj
+            end
+            function gb:AddPlayerInfo() end
+            function gb:AddInput(id, icfg)
+                local obj = { Value = icfg.Default or "", Type = "Input", SetValue = function(s, v) s.Value = tostring(v) end }
+                MagicUI.Options[id] = obj
+                return obj
+            end
+            return gb
+        end
+
+        function tabApi:AddLeftGroupbox(title) return makeGroupbox(leftCol, title) end
+        function tabApi:AddRightGroupbox(title) return makeGroupbox(rightCol, title) end
+        return tabApi
+    end
+
+    return winObj
+end
+
+local ThemeManager = {}
+function ThemeManager:SetLibrary() end
+function ThemeManager:SetFolder() end
+function ThemeManager:SaveDefault() end
+function ThemeManager:ApplyToTab() end
+function ThemeManager:LoadDefault() end
+
+local SaveManager = {}
+SaveManager.Ignore = {}
+function SaveManager:SetLibrary() end
+function SaveManager:IgnoreThemeSettings() end
+function SaveManager:SetIgnoreIndexes() end
+function SaveManager:SetFolder() end
+function SaveManager:LoadAutoloadConfig() end
+function SaveManager:BuildConfigSection(tab)
+    local gb = tab:AddRightGroupbox("Config (" .. HUB_OWNER .. ")")
+    function gb:AddInput(id, c)
+        local o = { Value = "", Type = "Input", SetValue = function(s, v) s.Value = tostring(v) end }
+        MagicUI.Options[id] = o
+        return o
+    end
+    function gb:AddButton(txt, fn)
+        local t = type(txt) == "table" and txt.Text or tostring(txt)
+        local f = type(txt) == "table" and txt.Func or fn
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, 0, 0, 26)
+        b.Text = t
+        b.Font = Enum.Font.FredokaOne
+        b.TextSize = 12
+        b.TextColor3 = MagicUI.Theme.Text
+        styleBox(b, MagicUI.Theme.Element, MagicUI.Theme.Outline, 6)
+        b.Parent = gb._parent or b
+        return b
+    end
+    return gb
+end
+
+-- Game Logic
+local namespaceKey = "MagicHub_TallEscape"
+local function createNamespace(name)
+    local env = getgenv and getgenv() or _G
+    if env[name] and type(env[name].Unload) == "function" then
+        pcall(env[name].Unload)
+    end
+    local cleanups = {}
+    local api = { State = {}, Unloaded = false }
+    function api.Track(fn)
+        if api.Unloaded then pcall(fn) else table.insert(cleanups, fn) end
+        return fn
+    end
+    function api.Unload()
+        if api.Unloaded then return end
+        api.Unloaded = true
+        for i = #cleanups, 1, -1 do
+            pcall(table.remove(cleanups, i))
+        end
+        if env[name] == api then env[name] = nil end
+    end
+    env[name] = api
+    return api
+end
+
+local API = createNamespace(namespaceKey)
+local sharedFolder = ReplicatedStorage:WaitForChild("shared", 30)
+local modulesFolder = sharedFolder:WaitForChild("modules", 30)
+local network = require(ReplicatedFirst:WaitForChild("network", 30))
+local world = require(sharedFolder:WaitForChild("world", 30))
+local sharedComponents = require(sharedFolder:WaitForChild("shared_components", 30))
+local levelsMod = require(modulesFolder:WaitForChild("levels", 30))
+local rebirthsMod = require(modulesFolder:WaitForChild("rebirths", 30))
+local stagesMod = require(modulesFolder:WaitForChild("stages", 30))
+local zonesMod = require(modulesFolder:WaitForChild("zones", 30))
+local foodsMod = require(modulesFolder:WaitForChild("foods", 30))
+local trailsMod = require(modulesFolder:WaitForChild("trails", 30))
+local spinMod = require(modulesFolder:WaitForChild("spinWheel", 30))
+
+local StatusState = { Status = "Ready (" .. HUB_NAME .. " | " .. HUB_OWNER .. ")", Notifications = {} }
+local function notifyQueue(msg, dur)
+    table.insert(StatusState.Notifications, { text = tostring(msg), time = dur or 4 })
+end
+local function setStatus(msg)
+    StatusState.Status = tostring(msg)
+end
+local function getHRP()
+    local c = LocalPlayer.Character
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+local function getHum()
+    local c = LocalPlayer.Character
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+local function getWorldId()
+    local v = tonumber(sharedComponents.currentWorldId and world:get(LocalPlayer, sharedComponents.currentWorldId)) or 1
+    return v < 1 and 1 or v
+end
+local function getWorldFolder()
+    return Workspace:FindFirstChild("world " .. tostring(getWorldId()))
+end
+local function getStat(key)
+    if not sharedComponents[key] then return nil end
+    local ok, val = pcall(function() return world:get(LocalPlayer, sharedComponents[key]) end)
+    return ok and val or nil
+end
+
+local function startLoop(cfg, fn)
+    cfg.generation = (cfg.generation or 0) + 1
+    local gen = cfg.generation
+    if cfg.task then pcall(task.cancel, cfg.task); cfg.task = nil end
+    cfg.task = task.spawn(function()
+        while not API.Unloaded and cfg.enabled and cfg.generation == gen do
+            local ok, err = pcall(fn)
+            if not ok then setStatus(tostring(err)) end
+            task.wait(cfg.delay or 1)
+        end
+    end)
+end
+
+local function stopLoop(cfg)
+    cfg.enabled = false
+    cfg.generation = (cfg.generation or 0) + 1
+    if cfg.task then pcall(task.cancel, cfg.task); cfg.task = nil end
+end
+
+local winCfg = { enabled = false, delay = 1.6, selected = {}, lookup = {}, generation = 0 }
+local trainCfg = { enabled = false, delay = 0.25, zone = 0, lookup = {}, generation = 0, eating = false }
+local rebirthCfg = { enabled = false, delay = 2, generation = 0 }
+local upgradeCfg = { enabled = false, delay = 1, generation = 0 }
+local auraCfg = { enabled = false, delay = 1, selected = {}, equipBest = true, generation = 0 }
+local petCfg = { enabled = false, delay = 1.2, egg = nil, amount = 1, equipBest = true, generation = 0 }
+local spinCfg = { enabled = false, delay = 5, generation = 0 }
+
+local function tpPos(vec)
+    local hrp = getHRP()
+    if not hrp or typeof(vec) ~= "Vector3" then return false end
+    hrp.CFrame = CFrame.new(vec)
+    hrp.AssemblyLinearVelocity = Vector3.zero
+    return true
+end
+
+local function setEating(state)
+    return pcall(function() network.setEatingEffect.fire(state and true or false) end)
+end
+
+local function getLevel()
+    local steps = tonumber(getStat("steps")) or 0
+    local ok, lvl = pcall(levelsMod.levelFromSteps, steps)
+    return (ok and type(lvl) == "number") and lvl or 0
+end
+
+local function getBestStage()
+    local lvl = getLevel()
+    local best
+    for i, v in ipairs(pcall(stagesMod.forWorld, getWorldId()) and stagesMod.forWorld(getWorldId()) or {}) do
+        if lvl >= (tonumber(v.requiredLevel) or math.huge) then best = i end
+    end
+    return best
+end
+
+local function getStageModel(idx)
+    local wf = getWorldFolder()
+    local st = wf and wf:FindFirstChild("stages")
+    if not st then return nil end
+    for _, ch in ipairs(st:GetChildren()) do
+        if tonumber(string.match(ch.Name, "^Stage%s+(%d+)")) == idx then return ch end
+    end
+end
+
+local function getWinPart(idx)
+    local m = getStageModel(idx)
+    if not m then return nil end
+    local nw = m:FindFirstChild("Normal Win")
+    local w = (nw and nw:FindFirstChild("Win", true)) or m:FindFirstChild("Win", true)
+    return (w and w:IsA("BasePart")) and w or nil
+end
+
+local function getStageList()
+    local map = { ["Auto (Best for Level)"] = 0 }
+    local list = { "Auto (Best for Level)" }
+    local stages = pcall(stagesMod.forWorld, getWorldId()) and stagesMod.forWorld(getWorldId()) or {}
+    for i, v in ipairs(stages) do
+        local sm = getStageModel(i)
+        local sname = (sm and string.match(sm.Name, "^Stage%s+%d+%s*%((.+)%)")) or tostring(i)
+        local label = string.format("%d - %s (Lv %s)", i, sname, tostring(v.requiredLevel or "?"))
+        table.insert(list, label)
+        map[label] = i
+    end
+    return list, map
+end
+
+local function runAutoWin()
+    local targets = {}
+    local lvl = getLevel()
+    local stages = pcall(stagesMod.forWorld, getWorldId()) and stagesMod.forWorld(getWorldId()) or {}
+    local autoMode = false
+    for k in pairs(winCfg.selected) do
+        if k == "Auto (Best for Level)" or winCfg.lookup[k] == 0 then autoMode = true; break end
+        local idx = winCfg.lookup[k]
+        if idx and stages[idx] and lvl >= (tonumber(stages[idx].requiredLevel) or math.huge) then
+            table.insert(targets, idx)
+        end
+    end
+    if autoMode or #targets == 0 then
+        local b = getBestStage()
+        if b then table.insert(targets, b) end
+    end
+    table.sort(targets)
+    if #targets == 0 then setStatus("No claimable stages"); return end
+    local cd = tonumber(stagesMod.claimCooldown) or 1.5
+    for _, stIdx in ipairs(targets) do
+        if not winCfg.enabled or API.Unloaded then return end
+        local part = getWinPart(stIdx)
+        if part then
+            local pos = part.Position + Vector3.new(0, 3, 0)
+            local untilTime = os.clock() + math.max(cd, winCfg.delay)
+            while not API.Unloaded and winCfg.enabled and os.clock() < untilTime do
+                tpPos(pos)
+                task.wait(0.05)
+            end
+            setStatus("Claiming stage " .. tostring(stIdx))
+        end
+    end
+end
+
+local function getZonePart(z)
+    local wf = getWorldFolder()
+    local zf = wf and wf:FindFirstChild("zones")
+    local zp = zf and zf:FindFirstChild(tostring(z))
+    return (zp and zp:IsA("BasePart")) and zp or nil
+end
+
+local function getZoneList()
+    local map = { ["Best Unlocked"] = 0 }
+    local list = { "Best Unlocked" }
+    local zones = pcall(zonesMod.forWorld, getWorldId()) and zonesMod.forWorld(getWorldId()) or {}
+    local reb = tonumber(getStat("rebirths")) or 0
+    for i, v in ipairs(zones) do
+        local tag = ""
+        if v.gamePassId then
+            local owned = getStat("ownedZonePasses")
+            if not (type(owned) == "table" and (owned[tostring(i)] == true or owned[i] == true)) then tag = " [Pass]" end
+        else
+            local req = tonumber(v.rebirthsRequired) or 0
+            if reb < req then tag = string.format(" [R%d]", req) end
+        end
+        local lbl = string.format("Zone %d (x%s)%s", i, tostring(v.power or "?"), tag)
+        table.insert(list, lbl)
+        map[lbl] = i
+    end
+    return list, map
+end
+
+local function runAutoTrain()
+    local zones = pcall(zonesMod.forWorld, getWorldId()) and zonesMod.forWorld(getWorldId()) or {}
+    local reb = tonumber(getStat("rebirths")) or 0
+    local chosen
+    if trainCfg.zone and trainCfg.zone > 0 then
+        local zData = zones[trainCfg.zone]
+        if zData and reb >= (tonumber(zData.rebirthsRequired) or 0) and getZonePart(trainCfg.zone) then
+            chosen = trainCfg.zone
+        end
+    else
+        for i, zData in ipairs(zones) do
+            if reb >= (tonumber(zData.rebirthsRequired) or 0) and getZonePart(i) then
+                chosen = i
+            end
+        end
+    end
+    if not chosen then
+        if trainCfg.eating then setEating(false); trainCfg.eating = false end
+        setStatus("No unlocked train zone")
+        return
+    end
+    local part = getZonePart(chosen)
+    if part then
+        tpPos(part.Position + Vector3.new(0, 3, 0))
+        if not trainCfg.eating then
+            setEating(true)
+            trainCfg.eating = true
+        end
+        setStatus("Training zone " .. tostring(chosen))
+    end
+end
+
+local function runRebirth()
+    local ok, req = pcall(rebirthsMod.requiredLevel, tonumber(getStat("rebirths")) or 0)
+    if not ok or type(req) ~= "number" then setStatus("Rebirth info unavailable"); return end
+    if getLevel() < req then
+        setStatus(string.format("Rebirth at Lv %d (now %d)", req, getLevel()))
+        return
+    end
+    pcall(function() network.rebirthRequest.fire() end)
+    notifyQueue("Rebirth requested")
+    setStatus("Rebirthed")
+end
+
+local function runUpgrades()
+    local wins = tonumber(getStat("wins")) or 0
+    local owned = getStat("foods")
+    local best
+    for name, data in pairs(foodsMod) do
+        if type(data) == "table" and data.cost ~= nil then
+            local already = false
+            if type(owned) == "table" then
+                for _, v in pairs(owned) do if v == name then already = true; break end end
+            end
+            local cost = tonumber(data.cost) or 0
+            local pwr = tonumber(data.power) or 0
+            if not already and cost <= wins and (not best or cost > best.Cost or (cost == best.Cost and pwr > best.Power)) then
+                best = { Name = name, Cost = cost, Power = pwr }
+            end
+        end
+    end
+    if best then
+        pcall(function() network.upgradeRequest.fire(best.Name) end)
+        notifyQueue("Bought " .. best.Name)
+        setStatus("Bought " .. best.Name)
+    end
+end
+
+local function runAura()
+    local wins = tonumber(getStat("wins")) or 0
+    local owned = getStat("ownedTrails")
+    local list = {}
+    if type(trailsMod.data) == "table" then
+        for k, v in pairs(trailsMod.data) do
+            table.insert(list, { Name = k, Display = tostring(v.displayName or k), Price = tonumber(v.winPrice) or math.huge })
+        end
+    end
+    local hasFilter = next(auraCfg.selected) ~= nil
+    local bestBuy
+    for _, item in ipairs(list) do
+        local isOwned = false
+        if type(owned) == "table" then
+            if owned[item.Name] == true then isOwned = true else
+                for _, v in pairs(owned) do if v == item.Name then isOwned = true; break end end
+            end
+        end
+        if (not hasFilter or auraCfg.selected[item.Display] or auraCfg.selected[item.Name]) and not isOwned and item.Price <= wins then
+            if not bestBuy or item.Price > bestBuy.Price then bestBuy = item end
+        end
+    end
+    if bestBuy then
+        pcall(function() network.trailRequest.fire(bestBuy.Name) end)
+        notifyQueue("Bought " .. bestBuy.Display)
+        setStatus("Bought " .. bestBuy.Display)
+        return
+    end
+    if auraCfg.equipBest then
+        local bestOwned
+        for _, item in ipairs(list) do
+            if type(owned) == "table" and owned[item.Name] == true then bestOwned = item end
+        end
+        local eq = tostring(getStat("equippedTrail") or "")
+        if bestOwned and bestOwned.Name ~= eq then
+            pcall(function() network.trailRequest.fire(bestOwned.Name) end)
+            setStatus("Equipped " .. bestOwned.Display)
+            return
+        end
+    end
+    setStatus("No affordable auras")
+end
+
+local function getEggs()
+    local we = modulesFolder:FindFirstChild("worldEggs")
+    local target = (we and we:FindFirstChild("world" .. tostring(getWorldId()))) or modulesFolder:FindFirstChild("eggs")
+    if target then
+        local ok, data = pcall(require, target)
+        if ok and type(data) == "table" then
+            local arr = {}
+            for k, v in pairs(data) do
+                table.insert(arr, { Name = k, Order = tonumber(type(v) == "table" and v.order) or 999, Cost = tonumber(type(v) == "table" and v.cost) or 0 })
+            end
+            table.sort(arr, function(a, b) return a.Order == b.Order and a.Cost < b.Cost or a.Order < b.Order end)
+            local names = {}
+            for _, x in ipairs(arr) do table.insert(names, x.Name) end
+            return names, data
+        end
+    end
+    return {}, {}
+end
+
+local function runPets()
+    local names, map = getEggs()
+    local egg = petCfg.egg
+    if type(egg) ~= "string" or egg == "" then
+        egg = names[1]
+        petCfg.egg = egg
+    end
+    if not egg then setStatus("No eggs available"); return end
+    local amt = (petCfg.amount == 3 and getStat("tripleHatchOwned") == true) and 3 or 1
+    local unitCost = (type(map[egg]) == "table" and tonumber(map[egg].cost)) or 0
+    local wins = tonumber(getStat("wins")) or 0
+    if wins < unitCost * amt then
+        setStatus(string.format("%s needs %s wins", egg, tostring(unitCost * amt)))
+        return
+    end
+    pcall(function() network.eggRequest.fire({ EggName = egg, Count = amt }) end)
+    setStatus(string.format("Hatching %dx %s", amt, egg))
+    if petCfg.equipBest and petCfg.enabled then
+        task.wait(0.4)
+        pcall(function() network.petBulkRequest.fire(1) end)
+    end
+end
+
+local function runSpin()
+    if (tonumber(getStat("spins")) or 0) <= 0 then setStatus("No spins left"); return end
+    pcall(function() network.spinWheelRequest.fire() end)
+    notifyQueue("Spin requested")
+    setStatus("Spinning")
+    task.wait((tonumber(spinMod.spinDuration) or 4.5) + 0.3)
+end
+
+API.Track(function()
+    stopLoop(winCfg); stopLoop(trainCfg); stopLoop(rebirthCfg); stopLoop(upgradeCfg); stopLoop(auraCfg); stopLoop(petCfg); stopLoop(spinCfg)
+    if trainCfg.eating then setEating(false); trainCfg.eating = false end
+end)
+
+-- Build Magic Hub UI
+local Library = MagicUI
+local Window = Library:CreateWindow({ Title = HUB_NAME })
+Window:SetGlow(false)
+API:OnUnload(function() if not Library.Unloaded then Library:Unload() end end)
+Library:OnUnload(function() API.Unload() end)
+
+local Tabs = {
+    Info = Window:AddTab("Info"),
+    Main = Window:AddTab("Main"),
+    Player = Window:AddTab("Player"),
+    Settings = Window:AddTab("Settings"),
+}
+
+local stagesList, stagesMap = getStageList()
+local zonesList, zonesMap = getZoneList()
+local auraNames = {}
+if type(trailsMod.data) == "table" then
+    for k, v in pairs(trailsMod.data) do table.insert(auraNames, tostring(v.displayName or k)) end
+end
+local eggNames = select(1, getEggs())
+
+local winsGb = Tabs.Main:AddLeftGroupbox("Wins")
+local statusLbl = winsGb:AddLabel(StatusState.Status)
+winsGb:AddDivider()
+winsGb:AddToggle("AutoWin", { Text = "Auto Win", Default = false, Callback = function(v)
+    winCfg.enabled = v; if v then startLoop(winCfg, runAutoWin) else stopLoop(winCfg) end
+end})
+winsGb:AddDropdown("WinStages", { Text = "Stages", Values = stagesList, Default = "Auto (Best for Level)", Callback = function(v)
+    winCfg.selected = type(v) == "table" and v or { [tostring(v)] = true }; winCfg.lookup = stagesMap
+end})
+winsGb:AddSlider("WinDelay", { Text = "Claim Hold", Default = 1.6, Min = 0.5, Max = 5, Rounding = 1, Suffix = "s", Callback = function(v)
+    winCfg.delay = math.max(0.2, tonumber(v) or 1.6)
+end})
+
+local trainGb = Tabs.Main:AddLeftGroupbox("Train")
+trainGb:AddToggle("AutoTrain", { Text = "Auto Train", Default = false, Callback = function(v)
+    trainCfg.enabled = v
+    if v then startLoop(trainCfg, runAutoTrain) else stopLoop(trainCfg); if trainCfg.eating then setEating(false); trainCfg.eating = false end end
+end})
+trainGb:AddDropdown("TrainZone", { Text = "Zone", Values = zonesList, Default = zonesList[1] or "Best Unlocked", Callback = function(v)
+    trainCfg.zone = type(v) == "number" and v or (zonesMap[v] or 0)
+end})
+trainGb:AddSlider("TrainDelay", { Text = "Train Delay", Default = 0.25, Min = 0.05, Max = 2, Rounding = 2, Suffix = "s", Callback = function(v)
+    trainCfg.delay = math.max(0.05, tonumber(v) or 0.25)
+end})
+
+local progGb = Tabs.Main:AddRightGroupbox("Progress")
+progGb:AddToggle("AutoRebirth", { Text = "Auto Rebirth", Default = false, Callback = function(v)
+    rebirthCfg.enabled = v; if v then startLoop(rebirthCfg, runRebirth) else stopLoop(rebirthCfg) end
+end})
+progGb:AddSlider("RebirthDelay", { Text = "Rebirth Delay", Default = 2, Min = 0.5, Max = 30, Rounding = 1, Suffix = "s", Callback = function(v)
+    rebirthCfg.delay = math.max(0.5, tonumber(v) or 2)
+end})
+progGb:AddToggle("AutoSpin", { Text = "Auto Spin Wheel", Default = false, Callback = function(v)
+    spinCfg.enabled = v; if v then startLoop(spinCfg, runSpin) else stopLoop(spinCfg) end
+end})
+progGb:AddSlider("SpinDelay", { Text = "Spin Delay", Default = 5, Min = 1, Max = 30, Rounding = 0, Suffix = "s", Callback = function(v)
+    spinCfg.delay = math.max(1, tonumber(v) or 5)
+end})
+
+local shopGb = Tabs.Main:AddRightGroupbox("Shop")
+shopGb:AddToggle("AutoUpgrades", { Text = "Auto Buy Upgrades", Default = false, Callback = function(v)
+    upgradeCfg.enabled = v; if v then startLoop(upgradeCfg, runUpgrades) else stopLoop(upgradeCfg) end
+end})
+shopGb:AddSlider("UpgradeDelay", { Text = "Upgrade Delay", Default = 1, Min = 0.2, Max = 10, Rounding = 1, Suffix = "s", Callback = function(v)
+    upgradeCfg.delay = math.max(0.2, tonumber(v) or 1)
+end})
+shopGb:AddToggle("AutoAura", { Text = "Auto Buy Aura", Default = false, Callback = function(v)
+    auraCfg.enabled = v; if v then startLoop(auraCfg, runAura) else stopLoop(auraCfg) end
+end})
+shopGb:AddDropdown("AuraTargets", { Text = "Aura", Values = auraNames, Default = auraNames[1] or "", Callback = function(v)
+    auraCfg.selected = type(v) == "table" and v or (v ~= "" and { [tostring(v)] = true } or {})
+end})
+shopGb:AddToggle("AuraEquipBest", { Text = "Equip Best Aura", Default = true, Callback = function(v) auraCfg.equipBest = v end})
+shopGb:AddToggle("AutoPets", { Text = "Auto Buy Pets", Default = false, Callback = function(v)
+    petCfg.enabled = v; if v then startLoop(petCfg, runPets) else stopLoop(petCfg) end
+end})
+shopGb:AddDropdown("PetEgg", { Text = "Egg", Values = eggNames, Default = eggNames[1] or "", Callback = function(v) petCfg.egg = v end})
+shopGb:AddDropdown("PetAmount", { Text = "Amount", Values = { "1", "3" }, Default = "1", Callback = function(v) petCfg.amount = tonumber(v) == 3 and 3 or 1 end})
+shopGb:AddToggle("PetEquipBest", { Text = "Equip Best Pets", Default = true, Callback = function(v) petCfg.equipBest = v end})
+
+local infoGb = Tabs.Info:AddLeftGroupbox("Hub Info")
+infoGb:AddLabel("Hub: " .. HUB_NAME)
+infoGb:AddLabel("Owner: " .. HUB_OWNER)
+infoGb:AddLabel("Game: " .. GAME_NAME)
+infoGb:AddLabel("Player: " .. LocalPlayer.DisplayName .. " (@" .. LocalPlayer.Name .. ")")
+infoGb:AddButton({ Text = "Rejoin Server", Func = function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end })
+
+local moveGb = Tabs.Player:AddLeftGroupbox("Movement")
+local wsToggle = moveGb:AddToggle("WalkSpeedEnabled", { Text = "WalkSpeed", Default = false })
+local wsSlider = moveGb:AddSlider("WalkSpeed", { Text = "WalkSpeed Amount", Default = 32, Min = 16, Max = 250, Rounding = 0 })
+local infJump = moveGb:AddToggle("InfJump", { Text = "Infinite Jump", Default = false })
+local noclip = moveGb:AddToggle("NoClip", { Text = "NoClip", Default = false })
+
+local flyGb = Tabs.Player:AddRightGroupbox("Fly")
+local flyToggle = flyGb:AddToggle("Fly", { Text = "Fly", Default = false })
+local flySlider = flyGb:AddSlider("FlySpeed", { Text = "Fly Speed", Default = 60, Min = 10, Max = 400, Rounding = 0 })
+
+local conn1 = UserInputService.JumpRequest:Connect(function()
+    if not Library.Unloaded and infJump.Value and getHum() then
+        getHum():ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end)
+local conn2 = RunService.Stepped:Connect(function()
+    if not Library.Unloaded and noclip.Value and LocalPlayer.Character then
+        for _, p in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if p:IsA("BasePart") then p.CanCollide = false end
+        end
+    end
+end)
+local conn3 = RunService.RenderStepped:Connect(function(dt)
+    if Library.Unloaded then return end
+    local hum = getHum()
+    local hrp = getHRP()
+    if wsToggle.Value and hum then hum.WalkSpeed = wsSlider.Value end
+    if flyToggle.Value and hum and hrp and Workspace.CurrentCamera then
+        hum.PlatformStand = true
+        local dir = Vector3.zero
+        local cam = Workspace.CurrentCamera
+        if not UserInputService:GetFocusedTextBox() then
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
+        end
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        if dir.Magnitude > 0 then hrp.CFrame += dir.Unit * flySlider.Value * dt end
+    end
+end)
+
+API.Track(function() conn1:Disconnect(); conn2:Disconnect(); conn3:Disconnect() end)
+
+local menuGb = Tabs.Settings:AddLeftGroupbox("Menu")
+local afkToggle = menuGb:AddToggle("AntiAfk", { Text = "Anti-AFK", Default = true })
+local afkLbl = menuGb:AddLabel("AFK triggers: 0")
+local afkCount = 0
+menuGb:AddLabel("Menu bind"):AddKeyPicker("MenuKeybind", { Default = "RightShift" })
+menuGb:AddButton({ Text = "Unload Script", Func = function() Library:Unload() end })
+
+local afkLoop = task.spawn(function()
+    while not Library.Unloaded do
+        if afkToggle.Value then
+            pcall(function()
+                VirtualUser:CaptureController()
+                VirtualUser:ClickButton2(Vector2.new(0, 0), Workspace.CurrentCamera.CFrame)
+            end)
+            afkCount += 1
+            afkLbl:SetText("AFK triggers: " .. afkCount)
+        end
+        task.wait(60)
+    end
+end)
+API.Track(function() pcall(task.cancel, afkLoop) end)
+
+local hudLoop = task.spawn(function()
+    while not Library.Unloaded do
+        pcall(function()
+            local wins = tostring(tonumber(getStat("wins")) or 0)
+            local lvl = getLevel()
+            local reb = tonumber(getStat("rebirths")) or 0
+            local spins = tonumber(getStat("spins")) or 0
+            statusLbl:SetText(string.format("Wins %s | Lv %d | Reb %d | Spins %d | %s", wins, lvl, reb, spins, StatusState.Status))
+            while #StatusState.Notifications > 0 do
+                local n = table.remove(StatusState.Notifications, 1)
+                Library:Notify(n.text, n.time)
+            end
+        end)
+        task.wait(0.3)
+    end
+end)
+API.Track(function() pcall(task.cancel, hudLoop) end)
